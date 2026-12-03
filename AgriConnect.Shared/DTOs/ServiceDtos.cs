@@ -63,3 +63,24 @@ public class DeliveryOrderCreateDto
     public decimal TotalPrice { get; set; }
     public DateTime ConfirmedAt { get; set; }
 }
+
+// sent by OfficerApi to FarmerApi after the officer verifies a request
+public class OfficerDecisionDto
+{
+    public string Status { get; set; } = string.Empty;
+    public int OfficerId { get; set; }
+    public string ComplianceStatus { get; set; } = string.Empty;
+    public string? Remarks { get; set; }
+}
+
+// search filters for the internal endpoints (empty = everything)
+public class RequestFilterDto
+{
+    public string? Status { get; set; }
+    public List<int>? Ids { get; set; }
+}
+
+public class OrderFilterDto
+{
+    public List<int>? Ids { get; set; }
+}
