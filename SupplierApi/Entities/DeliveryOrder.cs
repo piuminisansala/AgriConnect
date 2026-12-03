@@ -31,7 +31,7 @@ public class DeliveryOrder
     [Required]
     public int SupplierId { get; set; }
     [ForeignKey(nameof(SupplierId))]
-    public User Supplier { get; set; }
+    public User? Supplier { get; set; }
     [Required]
     [MaxLength(20)]
     public string DeliveryStatus {get; set;} = "Confirmed"; //Confirmed, Dispatched, Delivered
