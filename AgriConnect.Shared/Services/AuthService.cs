@@ -24,6 +24,49 @@ public class AuthService
         _config = config;
     }
 
+    public async Task<AuthResponseDto?> RegisterAsync(RegisterDto dto)
+    {
+        var user = await AddUserAsync(dto);
+
+        if (user == null)
+            return null;
+
+        var token = GenerateJwtToken(user);
+
+        return new AuthResponseDto
+        {
+            Token = token,
+            ExpiresIn = _config.GetValue<int>("JwtSettings:ExpiryMinutes"),
+            UserId = user.Id,
+            Username = user.Username,
+            Email = user.Email,
+            Role = user.Role
+        };
+    }
+
+    // the role comes from appsettings.json, e.g. "UserRole": "Farmer" in FarmerApi
+    private async Task<User?> AddUserAsync(RegisterDto dto)
+    {
+        if (await _context.Set<User>().AnyAsync(u => u.Username == dto.Username || u.Email == dto.Email))
+            return null;
+
+        var passwordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password);
+
+        var user = new User
+        {
+            Username = dto.Username,
+            Email = dto.Email,
+            PasswordHash = passwordHash,
+            Role = _config["UserRole"]!,
+            Region = dto.Region
+        };
+
+        _context.Set<User>().Add(user);
+        await _context.SaveChangesAsync();
+
+        return user;
+    }
+
     private string GenerateJwtToken(User user)
     {
         var jwtSettings = _config.GetSection("JwtSettings");
