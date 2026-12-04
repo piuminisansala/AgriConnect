@@ -44,6 +44,27 @@ public class AuthService
         };
     }
 
+    public async Task<AuthResponseDto?> LoginAsync(LoginDto dto)
+    {
+        var user = await _context.Set<User>().FirstOrDefaultAsync(u => u.Email == dto.Email);
+
+        // deactivated accounts can't log in
+        if (user == null || !user.IsActive || !BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
+            return null;
+
+        var token = GenerateJwtToken(user);
+
+        return new AuthResponseDto
+        {
+            Token = token,
+            ExpiresIn = _config.GetValue<int>("JwtSettings:ExpiryMinutes"),
+            UserId = user.Id,
+            Username = user.Username,
+            Email = user.Email,
+            Role = user.Role
+        };
+    }
+
     // the role comes from appsettings.json, e.g. "UserRole": "Farmer" in FarmerApi
     private async Task<User?> AddUserAsync(RegisterDto dto)
     {
