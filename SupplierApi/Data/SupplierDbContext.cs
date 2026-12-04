@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SupplierApi.Entities;
+using AgriConnect.Shared.Entities;
 
 namespace SupplierApi.Data;
 
