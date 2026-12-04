@@ -13,7 +13,7 @@ namespace AgriConnect.Shared.Services;
 // Used by all four APIs.
 // Each API gives it its own database (DbContext) and its own role (UserRole in appsettings.json),
 // so a farmer is saved in the farmer database, a supplier in the supplier database, and so on.
-public class AuthService
+public class AuthService : IAuthService
 {
     private readonly DbContext _context;
     private readonly IConfiguration _config;
@@ -63,6 +63,45 @@ public class AuthService
             Email = user.Email,
             Role = user.Role
         };
+    }
+
+    public async Task<List<UserResponseDto>> GetAllUsersAsync()
+    {
+        var users = await _context.Set<User>()
+            .OrderBy(u => u.Username)
+            .ToListAsync();
+
+        var responseList = new List<UserResponseDto>();
+
+        foreach (var user in users)
+        {
+            responseList.Add(MapToUserResponseDto(user));
+        }
+
+        return responseList;
+    }
+
+    public async Task<UserResponseDto?> CreateUserAsync(RegisterDto dto)
+    {
+        var user = await AddUserAsync(dto);
+
+        if (user == null)
+            return null;
+
+        return MapToUserResponseDto(user);
+    }
+
+    public async Task<UserResponseDto?> UpdateUserStatusAsync(int userId, UpdateUserStatusDto dto)
+    {
+        var user = await _context.Set<User>().FindAsync(userId);
+
+        if (user == null)
+            return null;
+
+        user.IsActive = dto.IsActive;
+        await _context.SaveChangesAsync();
+
+        return MapToUserResponseDto(user);
     }
 
     // the role comes from appsettings.json, e.g. "UserRole": "Farmer" in FarmerApi
@@ -117,5 +156,19 @@ public class AuthService
         );
 
         return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
+    private UserResponseDto MapToUserResponseDto(User user)
+    {
+        return new UserResponseDto
+        {
+            Id = user.Id,
+            Username = user.Username,
+            Email = user.Email,
+            Role = user.Role,
+            Region = user.Region,
+            IsActive = user.IsActive,
+            CreatedAt = user.CreatedAt
+        };
     }
 }
