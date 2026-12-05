@@ -30,4 +30,5 @@ public class SupplyRequest
     [MaxLength(1000)]
     public string? OfficerRemarks { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public Order? Order { get; set; }
 }
