@@ -15,3 +15,8 @@ public class SupplyRequestCreateDto
     [Required]
     public DateTime PreferredDate { get; set; }
 }
+
+public class ConfirmOrderDto
+{
+    public int QuotationId { get; set; }
+}
