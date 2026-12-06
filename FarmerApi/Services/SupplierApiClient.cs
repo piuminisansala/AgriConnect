@@ -32,4 +32,22 @@ public class SupplierApiClient
             return new List<QuotationResponseDto>();
         }
     }
+
+    public async Task<OrderResponseDto?> RegisterConfirmedOrderAsync(DeliveryOrderCreateDto dto)
+    {
+        try
+        {
+            var response = await _httpClient.PostAsJsonAsync("api/internal/orders", dto);
+
+            if (!response.IsSuccessStatusCode)
+                return null;
+
+            return await response.Content.ReadFromJsonAsync<OrderResponseDto>();
+        }
+        catch (Exception)
+        {
+            // the service is not running or did not answer in time
+            return null;
+        }
+    }
 }
