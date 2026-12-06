@@ -40,3 +40,20 @@ public class CropListingCreateDto
     [MaxLength(1000)]
     public string? Description { get; set; }
 }
+
+public class CropListingResponseDto
+{
+    public int Id { get; set; }
+    public int FarmerId { get; set; }
+    public string FarmerName { get; set; } = string.Empty;
+    public string? FarmerRegion { get; set; }
+    public string CropName { get; set; } = string.Empty;
+    public int QuantityKg { get; set; }
+    public decimal PricePerKg { get; set; }
+    public string Location { get; set; } = string.Empty;
+    public string ContactPhone { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string? ImageUrl { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
+}
