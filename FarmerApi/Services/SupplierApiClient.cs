@@ -5,7 +5,7 @@ namespace FarmerApi.Services;
 
 // The HttpClient is set up in Program.cs (address, service key and timeout).
 // If SupplierApi is not running we return an empty list or null instead of crashing.
-public class SupplierApiClient
+public class SupplierApiClient : ISupplierApiClient
 {
     private readonly HttpClient _httpClient;
 
@@ -48,6 +48,26 @@ public class SupplierApiClient
         {
             // the service is not running or did not answer in time
             return null;
+        }
+    }
+
+    public async Task<List<OrderResponseDto>> GetDeliveryOrdersAsync(List<int> orderIds)
+    {
+        try
+        {
+            var filter = new OrderFilterDto { Ids = orderIds };
+            var response = await _httpClient.PostAsJsonAsync("api/internal/orders/search", filter);
+
+            if (!response.IsSuccessStatusCode)
+                return new List<OrderResponseDto>();
+
+            var orders = await response.Content.ReadFromJsonAsync<List<OrderResponseDto>>();
+            return orders ?? new List<OrderResponseDto>();
+        }
+        catch (Exception)
+        {
+            // the service is not running or did not answer in time
+            return new List<OrderResponseDto>();
         }
     }
 }
