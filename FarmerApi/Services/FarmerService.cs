@@ -214,6 +214,32 @@ public class FarmerService
         return responseList;
     }
 
+    public async Task<CropListingResponseDto?> MarkCropSoldAsync(int cropId, int farmerId)
+    {
+        var crop = await _context.CropListings.FindAsync(cropId);
+
+        if (crop == null || crop.FarmerId != farmerId)
+            return null;
+
+        crop.Status = "Sold";
+        await _context.SaveChangesAsync();
+
+        return await GetCropListingResponseDtoAsync(cropId);
+    }
+
+    public async Task<bool> DeleteCropListingAsync(int cropId, int farmerId)
+    {
+        var crop = await _context.CropListings.FindAsync(cropId);
+
+        if (crop == null || crop.FarmerId != farmerId)
+            return false;
+
+        _context.CropListings.Remove(crop);
+        await _context.SaveChangesAsync();
+
+        return true;
+    }
+
     // ---------- used by the other services ----------
 
     public async Task<SupplyRequestResponseDto?> GetSupplyRequestAsync(int requestId)
