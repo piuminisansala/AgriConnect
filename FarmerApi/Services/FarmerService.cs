@@ -19,4 +19,50 @@ public class FarmerService
         _supplierApi = supplierApi;
         _env = env;
     }
+
+    // ---------- used by the other services ----------
+
+    public async Task<SupplyRequestResponseDto?> GetSupplyRequestAsync(int requestId)
+    {
+        var request = await _context.SupplyRequests
+            .Include(r => r.Farmer)
+            .FirstOrDefaultAsync(r => r.Id == requestId);
+
+        if (request == null)
+            return null;
+
+        return MapToSupplyRequestResponseDto(request, new List<QuotationResponseDto>());
+    }
+
+    // ---------- private helpers ----------
+
+    // quotations come from SupplierApi, only the ones for this request are added
+    private SupplyRequestResponseDto MapToSupplyRequestResponseDto(SupplyRequest request, List<QuotationResponseDto> quotations)
+    {
+        var requestQuotations = new List<QuotationResponseDto>();
+
+        foreach (var quotation in quotations)
+        {
+            if (quotation.SupplyRequestId == request.Id)
+                requestQuotations.Add(quotation);
+        }
+
+        return new SupplyRequestResponseDto
+        {
+            Id = request.Id,
+            FarmerId = request.FarmerId,
+            FarmerName = request.Farmer?.Username ?? "Unknown",
+            FarmerRegion = request.Farmer?.Region,
+            ItemName = request.ItemName,
+            Quantity = request.Quantity,
+            DeliveryLocation = request.DeliveryLocation,
+            PreferredDate = request.PreferredDate,
+            Status = request.Status,
+            ComplianceStatus = request.ComplianceStatus,
+            OfficerRemarks = request.OfficerRemarks,
+            CreatedAt = request.CreatedAt,
+            // cheapest first
+            Quotations = requestQuotations.OrderBy(q => q.UnitPrice).ToList()
+        };
+    }
 }
