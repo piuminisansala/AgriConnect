@@ -150,6 +150,33 @@ public class FarmerService
         return MapToOrderResponseDto(savedOrder, new List<OrderResponseDto> { delivery });
     }
 
+    public async Task<List<OrderResponseDto>> GetMyOrdersAsync(int farmerId)
+    {
+        var orders = await _context.Orders
+            .Include(o => o.SupplyRequest)
+            .Include(o => o.Farmer)
+            .Where(o => o.FarmerId == farmerId)
+            .OrderByDescending(o => o.ConfirmedAt)
+            .ToListAsync();
+
+        // delivery status is in the supplier database
+        var orderIds = new List<int>();
+        foreach (var order in orders)
+        {
+            orderIds.Add(order.Id);
+        }
+        var deliveries = await _supplierApi.GetDeliveryOrdersAsync(orderIds);
+
+        var responseList = new List<OrderResponseDto>();
+
+        foreach (var order in orders)
+        {
+            responseList.Add(MapToOrderResponseDto(order, deliveries));
+        }
+
+        return responseList;
+    }
+
     // ---------- used by the other services ----------
 
     public async Task<SupplyRequestResponseDto?> GetSupplyRequestAsync(int requestId)
