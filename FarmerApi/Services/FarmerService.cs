@@ -20,6 +20,27 @@ public class FarmerService
         _env = env;
     }
 
+    public async Task<SupplyRequestResponseDto?> CreateSupplyRequestAsync(SupplyRequestCreateDto dto, int farmerId)
+    {
+        if (dto.PreferredDate.Date < DateTime.UtcNow.Date)
+            return null;
+
+        var request = new SupplyRequest
+        {
+            FarmerId = farmerId,
+            ItemName = dto.ItemName,
+            Quantity = dto.Quantity,
+            DeliveryLocation = dto.DeliveryLocation,
+            PreferredDate = dto.PreferredDate,
+            Status = "Pending"
+        };
+
+        _context.SupplyRequests.Add(request);
+        await _context.SaveChangesAsync();
+
+        return await GetSupplyRequestAsync(request.Id);
+    }
+
     // ---------- used by the other services ----------
 
     public async Task<SupplyRequestResponseDto?> GetSupplyRequestAsync(int requestId)
