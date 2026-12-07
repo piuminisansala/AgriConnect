@@ -41,6 +41,46 @@ public class FarmerService
         return await GetSupplyRequestAsync(request.Id);
     }
 
+    public async Task<List<SupplyRequestResponseDto>> GetMySupplyRequestsAsync(int farmerId)
+    {
+        var requests = await _context.SupplyRequests
+            .Include(r => r.Farmer)
+            .Where(r => r.FarmerId == farmerId)
+            .OrderByDescending(r => r.CreatedAt)
+            .ToListAsync();
+
+        // quotations are in the supplier database
+        var requestIds = new List<int>();
+        foreach (var request in requests)
+        {
+            requestIds.Add(request.Id);
+        }
+        var quotations = await _supplierApi.GetQuotationsForRequestsAsync(requestIds);
+
+        var responseList = new List<SupplyRequestResponseDto>();
+
+        foreach (var request in requests)
+        {
+            responseList.Add(MapToSupplyRequestResponseDto(request, quotations));
+        }
+
+        return responseList;
+    }
+
+    public async Task<SupplyRequestResponseDto?> GetSupplyRequestByIdAsync(int requestId, int farmerId)
+    {
+        var request = await _context.SupplyRequests
+            .Include(r => r.Farmer)
+            .FirstOrDefaultAsync(r => r.Id == requestId);
+
+        if (request == null || request.FarmerId != farmerId)
+            return null;
+
+        var quotations = await _supplierApi.GetQuotationsForRequestsAsync(new List<int> { request.Id });
+
+        return MapToSupplyRequestResponseDto(request, quotations);
+    }
+
     // ---------- used by the other services ----------
 
     public async Task<SupplyRequestResponseDto?> GetSupplyRequestAsync(int requestId)
