@@ -81,6 +81,75 @@ public class FarmerService
         return MapToSupplyRequestResponseDto(request, quotations);
     }
 
+    public async Task<OrderResponseDto?> ConfirmOrderAsync(int requestId, int quotationId, int farmerId)
+    {
+        var request = await _context.SupplyRequests
+            .Include(r => r.Farmer)
+            .FirstOrDefaultAsync(r => r.Id == requestId);
+
+        // must be the owner and approved by the officer
+        if (request == null || request.FarmerId != farmerId || request.Status != "Approved")
+            return null;
+
+        var quotations = await _supplierApi.GetQuotationsForRequestsAsync(new List<int> { requestId });
+
+        QuotationResponseDto? selected = null;
+        foreach (var quotation in quotations)
+        {
+            if (quotation.Id == quotationId)
+                selected = quotation;
+        }
+
+        // only officer approved quotes (Selected = retry after a timeout)
+        if (selected == null || (selected.Status != "Approved" && selected.Status != "Selected"))
+            return null;
+
+        var order = new Order
+        {
+            SupplyRequestId = request.Id,
+            QuotationId = selected.Id,
+            FarmerId = farmerId,
+            SupplierId = selected.SupplierId,
+            TotalPrice = selected.UnitPrice * request.Quantity
+        };
+
+        request.Status = "Confirmed";
+        _context.Orders.Add(order);
+        await _context.SaveChangesAsync();
+
+        // tell SupplierApi so it creates the delivery
+        var deliveryOrder = new DeliveryOrderCreateDto
+        {
+            OrderId = order.Id,
+            SupplyRequestId = request.Id,
+            QuotationId = selected.Id,
+            SupplierId = selected.SupplierId,
+            FarmerId = farmerId,
+            FarmerName = request.Farmer?.Username ?? "Unknown",
+            Quantity = request.Quantity,
+            TotalPrice = order.TotalPrice,
+            ConfirmedAt = order.ConfirmedAt
+        };
+
+        var delivery = await _supplierApi.RegisterConfirmedOrderAsync(deliveryOrder);
+
+        // supplier failed (no stock or not running) -> undo so the farmer can try again
+        if (delivery == null)
+        {
+            _context.Orders.Remove(order);
+            request.Status = "Approved";
+            await _context.SaveChangesAsync();
+            return null;
+        }
+
+        var savedOrder = await _context.Orders
+            .Include(o => o.SupplyRequest)
+            .Include(o => o.Farmer)
+            .FirstAsync(o => o.Id == order.Id);
+
+        return MapToOrderResponseDto(savedOrder, new List<OrderResponseDto> { delivery });
+    }
+
     // ---------- used by the other services ----------
 
     public async Task<SupplyRequestResponseDto?> GetSupplyRequestAsync(int requestId)
