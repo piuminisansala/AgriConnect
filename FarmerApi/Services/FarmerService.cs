@@ -177,6 +177,43 @@ public class FarmerService
         return responseList;
     }
 
+    public async Task<CropListingResponseDto?> CreateCropListingAsync(CropListingCreateDto dto, int farmerId)
+    {
+        var crop = new CropListing
+        {
+            FarmerId = farmerId,
+            CropName = dto.CropName,
+            QuantityKg = dto.QuantityKg,
+            PricePerKg = dto.PricePerKg,
+            Location = dto.Location,
+            ContactPhone = dto.ContactPhone,
+            Description = dto.Description
+        };
+
+        _context.CropListings.Add(crop);
+        await _context.SaveChangesAsync();
+
+        return await GetCropListingResponseDtoAsync(crop.Id);
+    }
+
+    public async Task<List<CropListingResponseDto>> GetMyCropListingsAsync(int farmerId)
+    {
+        var crops = await _context.CropListings
+            .Include(c => c.Farmer)
+            .Where(c => c.FarmerId == farmerId)
+            .OrderByDescending(c => c.CreatedAt)
+            .ToListAsync();
+
+        var responseList = new List<CropListingResponseDto>();
+
+        foreach (var crop in crops)
+        {
+            responseList.Add(MapToCropListingResponseDto(crop));
+        }
+
+        return responseList;
+    }
+
     // ---------- used by the other services ----------
 
     public async Task<SupplyRequestResponseDto?> GetSupplyRequestAsync(int requestId)
