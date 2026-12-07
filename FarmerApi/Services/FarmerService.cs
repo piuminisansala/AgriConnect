@@ -193,6 +193,18 @@ public class FarmerService
 
     // ---------- private helpers ----------
 
+    private async Task<CropListingResponseDto?> GetCropListingResponseDtoAsync(int cropId)
+    {
+        var crop = await _context.CropListings
+            .Include(c => c.Farmer)
+            .FirstOrDefaultAsync(c => c.Id == cropId);
+
+        if (crop == null)
+            return null;
+
+        return MapToCropListingResponseDto(crop);
+    }
+
     // quotations come from SupplierApi, only the ones for this request are added
     private SupplyRequestResponseDto MapToSupplyRequestResponseDto(SupplyRequest request, List<QuotationResponseDto> quotations)
     {
@@ -248,6 +260,26 @@ public class FarmerService
             DeliveryStatus = delivery?.DeliveryStatus ?? "Confirmed",
             ConfirmedAt = order.ConfirmedAt,
             UpdatedAt = delivery?.UpdatedAt ?? order.ConfirmedAt
+        };
+    }
+
+    private CropListingResponseDto MapToCropListingResponseDto(CropListing crop)
+    {
+        return new CropListingResponseDto
+        {
+            Id = crop.Id,
+            FarmerId = crop.FarmerId,
+            FarmerName = crop.Farmer?.Username ?? "Unknown",
+            FarmerRegion = crop.Farmer?.Region,
+            CropName = crop.CropName,
+            QuantityKg = crop.QuantityKg,
+            PricePerKg = crop.PricePerKg,
+            Location = crop.Location,
+            ContactPhone = crop.ContactPhone,
+            Description = crop.Description,
+            ImageUrl = crop.ImageUrl,
+            Status = crop.Status,
+            CreatedAt = crop.CreatedAt
         };
     }
 }
