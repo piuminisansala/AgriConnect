@@ -126,4 +126,32 @@ public class FarmerService
             Quotations = requestQuotations.OrderBy(q => q.UnitPrice).ToList()
         };
     }
+
+    // delivery info (supplier name, delivery status) comes from SupplierApi
+    private OrderResponseDto MapToOrderResponseDto(Order order, List<OrderResponseDto> deliveries)
+    {
+        OrderResponseDto? delivery = null;
+
+        foreach (var item in deliveries)
+        {
+            if (item.Id == order.Id)
+                delivery = item;
+        }
+
+        return new OrderResponseDto
+        {
+            Id = order.Id,
+            SupplyRequestId = order.SupplyRequestId,
+            ItemName = order.SupplyRequest?.ItemName ?? string.Empty,
+            Quantity = order.SupplyRequest?.Quantity ?? 0,
+            FarmerId = order.FarmerId,
+            FarmerName = order.Farmer?.Username ?? "Unknown",
+            SupplierId = order.SupplierId,
+            SupplierName = delivery?.SupplierName ?? "Unknown",
+            TotalPrice = order.TotalPrice,
+            DeliveryStatus = delivery?.DeliveryStatus ?? "Confirmed",
+            ConfirmedAt = order.ConfirmedAt,
+            UpdatedAt = delivery?.UpdatedAt ?? order.ConfirmedAt
+        };
+    }
 }
