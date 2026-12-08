@@ -296,6 +296,32 @@ public class FarmerService
         return MapToSupplyRequestResponseDto(request, new List<QuotationResponseDto>());
     }
 
+    public async Task<List<SupplyRequestResponseDto>> SearchSupplyRequestsAsync(RequestFilterDto filter)
+    {
+        var query = _context.SupplyRequests
+            .Include(r => r.Farmer)
+            .AsQueryable();
+
+        if (filter.Status != null)
+            query = query.Where(r => r.Status == filter.Status);
+
+        if (filter.Ids != null)
+            query = query.Where(r => filter.Ids.Contains(r.Id));
+
+        var requests = await query
+            .OrderByDescending(r => r.CreatedAt)
+            .ToListAsync();
+
+        var responseList = new List<SupplyRequestResponseDto>();
+
+        foreach (var request in requests)
+        {
+            responseList.Add(MapToSupplyRequestResponseDto(request, new List<QuotationResponseDto>()));
+        }
+
+        return responseList;
+    }
+
     // ---------- private helpers ----------
 
     private async Task<CropListingResponseDto?> GetCropListingResponseDtoAsync(int cropId)
