@@ -240,6 +240,24 @@ public class FarmerService
         return true;
     }
 
+    public async Task<List<CropListingResponseDto>> GetAvailableCropListingsAsync()
+    {
+        var crops = await _context.CropListings
+            .Include(c => c.Farmer)
+            .Where(c => c.Status == "Available")
+            .OrderByDescending(c => c.CreatedAt)
+            .ToListAsync();
+
+        var responseList = new List<CropListingResponseDto>();
+
+        foreach (var crop in crops)
+        {
+            responseList.Add(MapToCropListingResponseDto(crop));
+        }
+
+        return responseList;
+    }
+
     // ---------- used by the other services ----------
 
     public async Task<SupplyRequestResponseDto?> GetSupplyRequestAsync(int requestId)
