@@ -7,7 +7,7 @@ using AgriConnect.Shared.DTOs;
 
 namespace FarmerApi.Services;
 
-public class FarmerService
+public class FarmerService : IFarmerService
 {
     private readonly FarmerDbContext _context;
     private readonly ISupplierApiClient _supplierApi;
@@ -320,6 +320,23 @@ public class FarmerService
         }
 
         return responseList;
+    }
+
+    public async Task<bool> ApplyOfficerDecisionAsync(int requestId, OfficerDecisionDto dto)
+    {
+        var request = await _context.SupplyRequests.FindAsync(requestId);
+
+        // false if someone already reviewed it
+        if (request == null || request.Status != "Pending")
+            return false;
+
+        request.Status = dto.Status;
+        request.OfficerId = dto.OfficerId;
+        request.ComplianceStatus = dto.ComplianceStatus;
+        request.OfficerRemarks = dto.Remarks;
+        await _context.SaveChangesAsync();
+
+        return true;
     }
 
     // ---------- private helpers ----------
