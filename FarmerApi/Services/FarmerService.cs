@@ -240,6 +240,30 @@ public class FarmerService
         return true;
     }
 
+    // file goes to wwwroot/images/crops, only the path is saved in the db
+    public async Task<CropListingResponseDto?> UpdateCropImageAsync(int cropId, int farmerId, IFormFile image)
+    {
+        var crop = await _context.CropListings.FindAsync(cropId);
+
+        if (crop == null || crop.FarmerId != farmerId)
+            return null;
+
+        // new name every time so the browser doesn't show the old cached photo
+        var fileName = "crop-" + crop.Id + "-" + DateTime.UtcNow.Ticks + Path.GetExtension(image.FileName).ToLower();
+        var folder = Path.Combine(_env.WebRootPath, "images", "crops");
+        Directory.CreateDirectory(folder);
+
+        using (var stream = File.Create(Path.Combine(folder, fileName)))
+        {
+            await image.CopyToAsync(stream);
+        }
+
+        crop.ImageUrl = "/images/crops/" + fileName;
+        await _context.SaveChangesAsync();
+
+        return await GetCropListingResponseDtoAsync(cropId);
+    }
+
     public async Task<List<CropListingResponseDto>> GetAvailableCropListingsAsync()
     {
         var crops = await _context.CropListings
