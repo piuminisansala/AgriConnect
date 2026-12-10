@@ -31,6 +31,12 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+// Initialize the database and seed demo data
+using (var scope = app.Services.CreateScope())
+{
+    var context = scope.ServiceProvider.GetRequiredService<OfficerDbContext>();
+    await DbSeeder.InitializeAsync(context);
+}
 
 // Configure HTTP request pipeline
 if (app.Environment.IsDevelopment())
