@@ -51,6 +51,47 @@ public class FarmerController : ControllerBase
         return Ok(request);
     }
 
+    // the farmer picks one of the quotations the officer approved
+    [HttpPost("requests/{id}/confirm")]
+    public async Task<ActionResult<OrderResponseDto>> ConfirmOrder(int id, [FromBody] ConfirmOrderDto dto)
+    {
+        var farmerId = GetCurrentUserId();
+        var order = await _farmerService.ConfirmOrderAsync(id, dto.QuotationId, farmerId);
+
+        if (order == null)
+            return BadRequest(new { message = "Failed to confirm order. The request must be approved by an officer, the quotation must be one the officer approved, and the supplier must still have enough stock." });
+
+        return Ok(order);
+    }
+
+    [HttpGet("orders")]
+    public async Task<ActionResult<List<OrderResponseDto>>> GetMyOrders()
+    {
+        var farmerId = GetCurrentUserId();
+        var orders = await _farmerService.GetMyOrdersAsync(farmerId);
+        return Ok(orders);
+    }
+
+    [HttpPost("crops")]
+    public async Task<ActionResult<CropListingResponseDto>> CreateCropListing([FromBody] CropListingCreateDto dto)
+    {
+        var farmerId = GetCurrentUserId();
+        var crop = await _farmerService.CreateCropListingAsync(dto, farmerId);
+
+        if (crop == null)
+            return BadRequest(new { message = "Failed to create crop listing." });
+
+        return Ok(crop);
+    }
+
+    [HttpGet("crops")]
+    public async Task<ActionResult<List<CropListingResponseDto>>> GetMyCropListings()
+    {
+        var farmerId = GetCurrentUserId();
+        var crops = await _farmerService.GetMyCropListingsAsync(farmerId);
+        return Ok(crops);
+    }
+
     private int GetCurrentUserId()
     {
         var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
