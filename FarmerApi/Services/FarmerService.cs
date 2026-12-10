@@ -7,7 +7,7 @@ using AgriConnect.Shared.DTOs;
 
 namespace FarmerApi.Services;
 
-public class FarmerService
+public class FarmerService : IFarmerService
 {
     private readonly FarmerDbContext _context;
     private readonly ISupplierApiClient _supplierApi;
@@ -240,6 +240,48 @@ public class FarmerService
         return true;
     }
 
+    // file goes to wwwroot/images/crops, only the path is saved in the db
+    public async Task<CropListingResponseDto?> UpdateCropImageAsync(int cropId, int farmerId, IFormFile image)
+    {
+        var crop = await _context.CropListings.FindAsync(cropId);
+
+        if (crop == null || crop.FarmerId != farmerId)
+            return null;
+
+        // new name every time so the browser doesn't show the old cached photo
+        var fileName = "crop-" + crop.Id + "-" + DateTime.UtcNow.Ticks + Path.GetExtension(image.FileName).ToLower();
+        var folder = Path.Combine(_env.WebRootPath, "images", "crops");
+        Directory.CreateDirectory(folder);
+
+        using (var stream = File.Create(Path.Combine(folder, fileName)))
+        {
+            await image.CopyToAsync(stream);
+        }
+
+        crop.ImageUrl = "/images/crops/" + fileName;
+        await _context.SaveChangesAsync();
+
+        return await GetCropListingResponseDtoAsync(cropId);
+    }
+
+    public async Task<List<CropListingResponseDto>> GetAvailableCropListingsAsync()
+    {
+        var crops = await _context.CropListings
+            .Include(c => c.Farmer)
+            .Where(c => c.Status == "Available")
+            .OrderByDescending(c => c.CreatedAt)
+            .ToListAsync();
+
+        var responseList = new List<CropListingResponseDto>();
+
+        foreach (var crop in crops)
+        {
+            responseList.Add(MapToCropListingResponseDto(crop));
+        }
+
+        return responseList;
+    }
+
     // ---------- used by the other services ----------
 
     public async Task<SupplyRequestResponseDto?> GetSupplyRequestAsync(int requestId)
@@ -252,6 +294,49 @@ public class FarmerService
             return null;
 
         return MapToSupplyRequestResponseDto(request, new List<QuotationResponseDto>());
+    }
+
+    public async Task<List<SupplyRequestResponseDto>> SearchSupplyRequestsAsync(RequestFilterDto filter)
+    {
+        var query = _context.SupplyRequests
+            .Include(r => r.Farmer)
+            .AsQueryable();
+
+        if (filter.Status != null)
+            query = query.Where(r => r.Status == filter.Status);
+
+        if (filter.Ids != null)
+            query = query.Where(r => filter.Ids.Contains(r.Id));
+
+        var requests = await query
+            .OrderByDescending(r => r.CreatedAt)
+            .ToListAsync();
+
+        var responseList = new List<SupplyRequestResponseDto>();
+
+        foreach (var request in requests)
+        {
+            responseList.Add(MapToSupplyRequestResponseDto(request, new List<QuotationResponseDto>()));
+        }
+
+        return responseList;
+    }
+
+    public async Task<bool> ApplyOfficerDecisionAsync(int requestId, OfficerDecisionDto dto)
+    {
+        var request = await _context.SupplyRequests.FindAsync(requestId);
+
+        // false if someone already reviewed it
+        if (request == null || request.Status != "Pending")
+            return false;
+
+        request.Status = dto.Status;
+        request.OfficerId = dto.OfficerId;
+        request.ComplianceStatus = dto.ComplianceStatus;
+        request.OfficerRemarks = dto.Remarks;
+        await _context.SaveChangesAsync();
+
+        return true;
     }
 
     // ---------- private helpers ----------
