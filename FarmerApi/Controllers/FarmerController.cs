@@ -31,6 +31,14 @@ public class FarmerController : ControllerBase
         return CreatedAtAction(nameof(GetSupplyRequestById), new { id = request.Id }, request);
     }
 
+    [HttpGet("requests")]
+    public async Task<ActionResult<List<SupplyRequestResponseDto>>> GetMySupplyRequests()
+    {
+        var farmerId = GetCurrentUserId();
+        var requests = await _farmerService.GetMySupplyRequestsAsync(farmerId);
+        return Ok(requests);
+    }
+
     [HttpGet("requests/{id}")]
     public async Task<ActionResult<SupplyRequestResponseDto>> GetSupplyRequestById(int id)
     {
