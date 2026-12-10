@@ -13,6 +13,8 @@ namespace FarmerApi.Controllers;
 public class FarmerController : ControllerBase
 {
     private readonly IFarmerService _farmerService;
+    private static readonly string[] ImageTypes = { ".jpg", ".jpeg", ".png", ".webp" };
+    private const int MaxImageSize = 2 * 1024 * 1024; // 2 MB
 
     public FarmerController(IFarmerService farmerService)
     {
@@ -90,6 +92,51 @@ public class FarmerController : ControllerBase
         var farmerId = GetCurrentUserId();
         var crops = await _farmerService.GetMyCropListingsAsync(farmerId);
         return Ok(crops);
+    }
+
+    [HttpPatch("crops/{id}/sold")]
+    public async Task<ActionResult<CropListingResponseDto>> MarkCropSold(int id)
+    {
+        var farmerId = GetCurrentUserId();
+        var crop = await _farmerService.MarkCropSoldAsync(id, farmerId);
+
+        if (crop == null)
+            return NotFound(new { message = "Crop listing not found or no permission." });
+
+        return Ok(crop);
+    }
+
+    // form upload, not json
+    [HttpPost("crops/{id}/image")]
+    public async Task<ActionResult<CropListingResponseDto>> UploadCropImage(int id, IFormFile image)
+    {
+        var extension = Path.GetExtension(image.FileName).ToLower();
+
+        if (!ImageTypes.Contains(extension))
+            return BadRequest(new { message = "Only JPG, PNG or WEBP images are allowed." });
+
+        if (image.Length > MaxImageSize)
+            return BadRequest(new { message = "The image must be smaller than 2 MB." });
+
+        var farmerId = GetCurrentUserId();
+        var crop = await _farmerService.UpdateCropImageAsync(id, farmerId, image);
+
+        if (crop == null)
+            return NotFound(new { message = "Crop listing not found or no permission." });
+
+        return Ok(crop);
+    }
+
+    [HttpDelete("crops/{id}")]
+    public async Task<IActionResult> DeleteCropListing(int id)
+    {
+        var farmerId = GetCurrentUserId();
+        var success = await _farmerService.DeleteCropListingAsync(id, farmerId);
+
+        if (!success)
+            return NotFound(new { message = "Crop listing not found or no permission." });
+
+        return NoContent();
     }
 
     private int GetCurrentUserId()
