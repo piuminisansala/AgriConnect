@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using FarmerApi.IServices;
 using AgriConnect.Shared.DTOs;
+using AgriConnect.Shared.IServices;
 
 namespace FarmerApi.Controllers;
 
@@ -11,11 +12,13 @@ namespace FarmerApi.Controllers;
 public class InternalController : ControllerBase
 {
     private readonly IFarmerService _farmerService;
+    private readonly IAuthService _authService;
     private readonly IConfiguration _config;
 
-    public InternalController(IFarmerService farmerService, IConfiguration config)
+    public InternalController(IFarmerService farmerService, IAuthService authService, IConfiguration config)
     {
         _farmerService = farmerService;
+        _authService = authService;
         _config = config;
     }
 
@@ -55,6 +58,46 @@ public class InternalController : ControllerBase
             return BadRequest(new { message = "Request not found or already reviewed." });
 
         return Ok(success);
+    }
+
+    // ---------- user accounts (used by AdminApi) ----------
+
+    [HttpGet("users")]
+    public async Task<ActionResult<List<UserResponseDto>>> GetAllUsers()
+    {
+        if (!IsValidServiceKey())
+            return Unauthorized(new { message = "Invalid service key." });
+
+        var users = await _authService.GetAllUsersAsync();
+        return Ok(users);
+    }
+
+    [HttpPost("users")]
+    public async Task<ActionResult<UserResponseDto>> CreateUser([FromBody] RegisterDto dto)
+    {
+        if (!IsValidServiceKey())
+            return Unauthorized(new { message = "Invalid service key." });
+
+        var user = await _authService.CreateUserAsync(dto);
+
+        if (user == null)
+            return BadRequest(new { message = "Username or email already exists." });
+
+        return Ok(user);
+    }
+
+    [HttpPatch("users/{id}/status")]
+    public async Task<ActionResult<UserResponseDto>> UpdateUserStatus(int id, [FromBody] UpdateUserStatusDto dto)
+    {
+        if (!IsValidServiceKey())
+            return Unauthorized(new { message = "Invalid service key." });
+
+        var user = await _authService.UpdateUserStatusAsync(id, dto);
+
+        if (user == null)
+            return NotFound(new { message = "User not found." });
+
+        return Ok(user);
     }
 
     // only our own services know this key (ServiceKey in appsettings.json)
