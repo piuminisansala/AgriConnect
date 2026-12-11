@@ -18,7 +18,7 @@ public class InventoryItemResponseDto
     public string ItemName { get; set; } = string.Empty;
     public int Quantity { get; set; }
     public decimal UnitPrice { get; set; }
-    public DateTime UpdatedAt {get; set;}
+    public DateTime UpdatedAt { get; set; }
 }
 
 public class QuotationCreateDto
@@ -36,6 +36,5 @@ public class QuotationCreateDto
 public class UpdateDeliveryStatusDto
 {
     [Required]
-    [RegularExpression("^(Dispatched|Delivered)$")]
-    public string Status { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty; //Dispatched, Delivered
 }
