@@ -43,6 +43,20 @@ public class InternalController : ControllerBase
         return Ok(requests);
     }
 
+    [HttpPost("requests/{id}/decision")]
+    public async Task<IActionResult> ApplyOfficerDecision(int id, [FromBody] OfficerDecisionDto dto)
+    {
+        if (!IsValidServiceKey())
+            return Unauthorized(new { message = "Invalid service key." });
+
+        var success = await _farmerService.ApplyOfficerDecisionAsync(id, dto);
+
+        if (!success)
+            return BadRequest(new { message = "Request not found or already reviewed." });
+
+        return Ok(success);
+    }
+
     // only our own services know this key (ServiceKey in appsettings.json)
     private bool IsValidServiceKey()
     {
