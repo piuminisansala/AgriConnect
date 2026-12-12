@@ -60,6 +60,10 @@
         <input id="photoPicker" type="file" accept=".jpg,.jpeg,.png,.webp" class="hidden" onchange="uploadPhoto()">
     </div>
 
+    <div id="advice" class="panel hidden">
+        <div id="adviceList"></div></div>
+
+    <div id="market" class="panel hidden"><div class="card"><h3>Crops for sale</h3><div id="marketList"></div></div></div>
 </div>
 
 <script src="/js/config.js"></script>
@@ -68,7 +72,7 @@
     const me = Api.requireRole('Farmer');
     let requests = [];
 
-    const loaders = { requests: loadRequests, orders: loadOrders, crops: loadCrops };
+    const loaders = { requests: loadRequests, orders: loadOrders, crops: loadCrops, market: loadMarket, advice: loadAdvice };
     initTabs(panel => run(loaders[panel]));
 
     async function loadRequests() {
