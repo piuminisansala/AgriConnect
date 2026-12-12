@@ -40,6 +40,26 @@
     <div id="orders" class="panel hidden"><div class="card"><h3>My orders and delivery status</h3>
         <div id="orderList"></div></div></div>
 
+    <div id="crops" class="panel hidden">
+        <div class="card">
+            <h3>Publish a crop listing</h3>
+            <div class="form-grid">
+                <div><label>Crop</label><input id="cropName"></div>
+                <div><label>Quantity (kg)</label><input id="cropQty" type="number" min="1"></div>
+                <div><label>Price per kg</label><input id="cropPrice" type="number" min="0" step="0.01"></div>
+                <div><label>Location</label><input id="cropLoc"></div>
+                <div><label>Contact phone</label><input id="cropPhone" type="tel"></div>
+            </div>
+            <label>Description</label><input id="cropDesc">
+            <label>Photo (optional, JPG or PNG, max 2 MB)</label><input id="cropImage" type="file" accept=".jpg,.jpeg,.png,.webp">
+            <button class="btn" onclick="createCrop()">Publish</button>
+        </div>
+        <div class="card"><h3>My crop listings</h3>
+            <div id="cropList"></div></div>
+        <!-- used by the Change photo buttons -->
+        <input id="photoPicker" type="file" accept=".jpg,.jpeg,.png,.webp" class="hidden" onchange="uploadPhoto()">
+    </div>
+
 </div>
 
 <script src="/js/config.js"></script>
@@ -48,7 +68,7 @@
     const me = Api.requireRole('Farmer');
     let requests = [];
 
-    const loaders = { requests: loadRequests, orders: loadOrders };
+    const loaders = { requests: loadRequests, orders: loadOrders, crops: loadCrops };
     initTabs(panel => run(loaders[panel]));
 
     async function loadRequests() {
@@ -73,6 +93,17 @@
             'No confirmed orders yet.');
     }
 
+    async function loadCrops() {
+        const crops = await Api.get('/api/farmer/crops');
+        $('cropList').innerHTML = table(['Photo', 'Crop', 'Qty (kg)', 'Price/kg', 'Location', 'Status', ''],
+            crops.map(c => [cropImage(c, 'thumb'),
+                esc(c.cropName), c.quantityKg, fmtMoney(c.pricePerKg), esc(c.location), badge(c.status),
+                '<button class="btn sm ghost" onclick="changePhoto(' + c.id + ')">Change photo</button> ' +
+                (c.status === 'Available' ? '<button class="btn sm blue" onclick="markSold(' + c.id + ')">Mark sold</button> ' : '') +
+                '<button class="btn sm red" onclick="deleteCrop(' + c.id + ')">Delete</button>']),
+            'No crop listings yet.');
+    }
+
     const createRequest = () => run(async () => {
         await Api.post('/api/farmer/requests', {
             itemName: $('reqItem').value.trim(), quantity: parseInt($('reqQty').value || 0),
@@ -86,6 +117,35 @@
         await Api.post('/api/farmer/requests/' + requestId + '/confirm', { quotationId });
         await loadRequests();
     }, 'Order confirmed.');
+
+    const createCrop = () => run(async () => {
+        const crop = await Api.post('/api/farmer/crops', {
+            cropName: $('cropName').value.trim(), quantityKg: parseInt($('cropQty').value || 0),
+            pricePerKg: parseFloat($('cropPrice').value || 0), location: $('cropLoc').value.trim(), contactPhone: $('cropPhone').value.trim(), description: $('cropDesc').value.trim()
+        });
+        // upload after creating because we need the new id
+        const photo = $('cropImage').files[0];
+        if (photo) await Api.upload('/api/farmer/crops/' + crop.id + '/image', photo);
+        ['cropName', 'cropQty', 'cropPrice', 'cropLoc', 'cropPhone', 'cropDesc', 'cropImage'].forEach(id => $(id).value = '');
+        await loadCrops();
+    }, 'Crop listing published.');
+
+    let photoCropId = null;
+    function changePhoto(id) {
+        photoCropId = id;
+        $('photoPicker').click();
+    }
+
+    const uploadPhoto = () => run(async () => {
+        const photo = $('photoPicker').files[0];
+        $('photoPicker').value = '';
+        if (!photo) return;
+        await Api.upload('/api/farmer/crops/' + photoCropId + '/image', photo);
+        await loadCrops();
+    }, 'Photo updated.');
+
+    const markSold = (id) => run(async () => { await Api.patch('/api/farmer/crops/' + id + '/sold'); await loadCrops(); }, 'Marked as sold.');
+    const deleteCrop = (id) => run(async () => { await Api.del('/api/farmer/crops/' + id); await loadCrops(); }, 'Listing deleted.');
 
     if (me) run(loadRequests);
 </script>
