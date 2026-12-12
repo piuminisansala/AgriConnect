@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AgriConnect - Login</title>
+    <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+<div class="login-wrap">
+    <div class="login-card">
+        <div class="brand">
+            <h1>AgriConnect</h1>
+            <p>Farmers, suppliers and officers in one place</p>
+        </div>
+
+        <div class="roles" id="roles">
+            <button type="button" class="role-tab active" data-role="Farmer">Farmer</button>
+            <button type="button" class="role-tab" data-role="Supplier">Supplier</button>
+            <button type="button" class="role-tab" data-role="Officer">Officer</button>
+            <button type="button" class="role-tab" data-role="Admin">Admin</button>
+        </div>
+
+        <div id="loginForm">
+            <h3 id="loginTitle">Farmer login</h3>
+            <label for="email">Email</label>
+            <input id="email" type="email" placeholder="you@example.com" autocomplete="username">
+            <label for="password">Password</label>
+            <input id="password" type="password" placeholder="Password" autocomplete="current-password">
+            <button class="btn" id="loginBtn">Log in</button>
+        </div>
+
+        <div class="switch"><a href="/">Back to the marketplace</a></div>
+
+        <div id="msg" class="msg"></div>
+
+        <div class="demo">
+            <b>Demo accounts</b>
+            Password <code>Pass@123</code>
+            <div class="demo-list">
+                <span>farmer@agriconnect.lk</span><span>supplier@agriconnect.lk</span>
+                <span>officer@agriconnect.lk</span><span>admin@agriconnect.lk</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+</body>
+</html>
