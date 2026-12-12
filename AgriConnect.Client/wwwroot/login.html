@@ -61,5 +61,52 @@
     </div>
 </div>
 
+<script src="/js/config.js"></script>
+<script src="/js/api.js"></script>
+<script>
+    fillRegions('rRegion');
+    let selectedRole = 'Farmer';
+
+    // already logged in
+    (function () {
+        const user = Api.user;
+        if (Api.token && user && Api.dashboards[user.role])
+            window.location.href = Api.dashboards[user.role];
+    })();
+
+    function selectRole(role) {
+        selectedRole = role;
+        document.querySelectorAll('.role-tab').forEach(t => t.classList.toggle('active', t.dataset.role === role));
+        $('loginTitle').textContent = role + ' login';
+        $('registerTitle').textContent = 'Register as ' + role;
+        // officers and admins are created by the admin
+        $('registerLink').classList.toggle('hidden', role === 'Officer' || role === 'Admin');
+        showLoginForm();
+    }
+
+    function showLoginForm() { $('loginForm').classList.remove('hidden'); $('registerForm').classList.add('hidden'); $('msg').className = 'msg'; }
+    function showRegisterForm() { $('loginForm').classList.add('hidden'); $('registerForm').classList.remove('hidden'); $('msg').className = 'msg'; }
+
+    async function submitAuth(url, body) {
+        try {
+            const auth = await Api.request('POST', url, body, selectedRole);
+            Api.saveSession(auth);
+            window.location.href = Api.dashboards[auth.role];
+        } catch (e) {
+            showMsg(e.message, false);
+        }
+    }
+
+    document.querySelectorAll('.role-tab').forEach(t => t.addEventListener('click', () => selectRole(t.dataset.role)));
+
+    $('loginBtn').addEventListener('click', () => {
+        const email = $('email').value.trim();
+        const password = $('password').value;
+        if (!email || !password) return showMsg('Please enter your email and password.', false);
+        submitAuth('/api/auth/login', { email, password });
+    });
+
+    [$('email'), $('password')].forEach(el => el.addEventListener('keydown', e => { if (e.key === 'Enter') $('loginBtn').click(); }));
+</script>
 </body>
 </html>
