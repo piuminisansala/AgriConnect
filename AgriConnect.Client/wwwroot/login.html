@@ -98,12 +98,22 @@
     }
 
     document.querySelectorAll('.role-tab').forEach(t => t.addEventListener('click', () => selectRole(t.dataset.role)));
+    $('showRegister').addEventListener('click', showRegisterForm);
+    $('showLogin').addEventListener('click', showLoginForm);
 
     $('loginBtn').addEventListener('click', () => {
         const email = $('email').value.trim();
         const password = $('password').value;
         if (!email || !password) return showMsg('Please enter your email and password.', false);
         submitAuth('/api/auth/login', { email, password });
+    });
+
+    $('registerBtn').addEventListener('click', () => {
+        const username = $('rUsername').value.trim();
+        const email = $('rEmail').value.trim();
+        const password = $('rPassword').value;
+        if (!username || !email || password.length < 8) return showMsg('Fill in all fields (password at least 8 characters).', false);
+        submitAuth('/api/auth/register', { username, email, password, region: $('rRegion').value });
     });
 
     [$('email'), $('password')].forEach(el => el.addEventListener('keydown', e => { if (e.key === 'Enter') $('loginBtn').click(); }));
