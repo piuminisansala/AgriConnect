@@ -37,6 +37,9 @@
             <div id="requestList"></div></div>
     </div>
 
+    <div id="orders" class="panel hidden"><div class="card"><h3>My orders and delivery status</h3>
+        <div id="orderList"></div></div></div>
+
 </div>
 
 <script src="/js/config.js"></script>
@@ -45,7 +48,7 @@
     const me = Api.requireRole('Farmer');
     let requests = [];
 
-    const loaders = { requests: loadRequests };
+    const loaders = { requests: loadRequests, orders: loadOrders };
     initTabs(panel => run(loaders[panel]));
 
     async function loadRequests() {
@@ -61,6 +64,13 @@
                 '<div class="meta">Deliver to ' + esc(r.deliveryLocation) + ', preferred date ' + fmtDate(r.preferredDate) + '</div>' +
                 (officer ? '<div class="meta">Officer: ' + esc(officer) + '</div>' : '') + quotes + '</div>';
         }).join('') : '<div class="empty">You have not submitted any requests yet.</div>';
+    }
+
+    async function loadOrders() {
+        const orders = await Api.get('/api/farmer/orders');
+        $('orderList').innerHTML = table(['#', 'Item', 'Qty', 'Supplier', 'Total', 'Delivery', 'Confirmed'],
+            orders.map(o => [o.id, esc(o.itemName), o.quantity, esc(o.supplierName), fmtMoney(o.totalPrice), badge(o.deliveryStatus), fmtDate(o.confirmedAt)]),
+            'No confirmed orders yet.');
     }
 
     const createRequest = () => run(async () => {
