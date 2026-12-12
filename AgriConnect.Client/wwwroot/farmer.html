@@ -22,7 +22,62 @@
         <button class="tab" data-panel="advice">District Advice</button>
     </div>
 
+    <div id="requests" class="panel">
+        <div class="card">
+            <h3>New supply request</h3>
+            <div class="form-grid">
+                <div><label>Item name</label><input id="reqItem" placeholder="e.g. Urea fertilizer"></div>
+                <div><label>Quantity</label><input id="reqQty" type="number" min="1"></div>
+                <div><label>Delivery location</label><input id="reqLoc"></div>
+                <div><label>Preferred date</label><input id="reqDate" type="date"></div>
+            </div>
+            <button class="btn" onclick="createRequest()">Submit request</button>
+        </div>
+        <div class="card"><h3>My supply requests and quotations</h3>
+            <div id="requestList"></div></div>
+    </div>
+
 </div>
 
+<script src="/js/config.js"></script>
+<script src="/js/api.js"></script>
+<script>
+    const me = Api.requireRole('Farmer');
+    let requests = [];
+
+    const loaders = { requests: loadRequests };
+    initTabs(panel => run(loaders[panel]));
+
+    async function loadRequests() {
+        requests = await Api.get('/api/farmer/requests');
+        $('requestList').innerHTML = requests.length ? requests.map(r => {
+            const quotes = r.quotations.length ? r.quotations.map(q =>
+                '<div class="sub"><span><b>' + esc(q.supplierName) + '</b>: ' + esc(q.itemName) + ', ' + fmtMoney(q.unitPrice) + ' per unit, stock ' + q.stockQuantity +
+                ', delivery by ' + fmtDate(q.estimatedDeliveryDate) + '</span><span class="row-actions">' + badge(q.status) +
+                (r.status === 'Approved' && q.status === 'Approved' ? '<button class="btn sm" onclick="confirmOrder(' + r.id + ',' + q.id + ')">Select &amp; confirm</button>' : '') +
+                '</span></div>').join('') : '<div class="sub empty">No quotations yet.</div>';
+            const officer = [r.complianceStatus, r.officerRemarks].filter(Boolean).join('. ');
+            return '<div class="item"><div class="item-head"><b>' + esc(r.itemName) + '</b><span class="qty">Qty ' + r.quantity + '</span>' + badge(r.status) + '</div>' +
+                '<div class="meta">Deliver to ' + esc(r.deliveryLocation) + ', preferred date ' + fmtDate(r.preferredDate) + '</div>' +
+                (officer ? '<div class="meta">Officer: ' + esc(officer) + '</div>' : '') + quotes + '</div>';
+        }).join('') : '<div class="empty">You have not submitted any requests yet.</div>';
+    }
+
+    const createRequest = () => run(async () => {
+        await Api.post('/api/farmer/requests', {
+            itemName: $('reqItem').value.trim(), quantity: parseInt($('reqQty').value || 0),
+            deliveryLocation: $('reqLoc').value.trim(), preferredDate: $('reqDate').value
+        });
+        ['reqItem', 'reqQty', 'reqLoc', 'reqDate'].forEach(id => $(id).value = '');
+        await loadRequests();
+    }, 'Supply request submitted. Suppliers can now quote it.');
+
+    const confirmOrder = (requestId, quotationId) => run(async () => {
+        await Api.post('/api/farmer/requests/' + requestId + '/confirm', { quotationId });
+        await loadRequests();
+    }, 'Order confirmed.');
+
+    if (me) run(loadRequests);
+</script>
 </body>
 </html>
