@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AgriConnect - Administration</title>
+    <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+<div class="topbar"><a class="logo" href="/">AgriConnect</a><span class="who" id="who"></span><button class="btn sm ghost" onclick="Api.logout()">Log out</button></div>
+<div class="container">
+    <div class="page-head">
+        <h1>Administration</h1>
+        <p>User accounts, transactions and platform activity.</p>
+    </div>
+    <div id="msg" class="msg"></div>
+    <div class="tabs">
+        <button class="tab active" data-panel="analytics">Analytics</button>
+        <button class="tab" data-panel="users">User Accounts</button>
+        <button class="tab" data-panel="orders">Transactions</button>
+    </div>
+
+    <div id="analytics" class="panel">
+        <div class="grid" id="statGrid"></div>
+        <div class="card" style="margin-top:20px"><h3>Requests and deliveries by status</h3>
+            <div class="grid" id="charts"></div></div></div>
+
+    <div id="users" class="panel hidden">
+        <div class="card">
+            <h3>Create account</h3>
+            <div class="form-grid">
+                <div><label>Username</label><input id="uName"></div>
+                <div><label>Email</label><input id="uEmail" type="email"></div>
+                <div><label>Password</label><input id="uPass" type="password" placeholder="Min 8 characters"></div>
+                <div><label>Role</label>
+                    <select id="uRole"><option>Officer</option><option>Admin</option><option>Farmer</option><option>Supplier</option></select></div>
+                <div><label>Region</label><select id="uRegion"></select></div>
+            </div>
+            <button class="btn" onclick="createUser()">Create user</button>
+        </div>
+        <div class="card"><h3>All users</h3>
+            <div id="userList"></div></div>
+    </div>
+
+    <div id="orders" class="panel hidden">
+        <div class="card"><h3>All orders (transactions)</h3>
+            <div id="orderList"></div></div>
+        <div class="card"><h3>All supply requests</h3>
+            <div id="requestList"></div></div>
+        <div class="card"><h3>All quotations</h3>
+            <div id="quoteList"></div></div>
+    </div>
+</div>
+
+<script src="/js/config.js"></script>
+<script src="/js/api.js"></script>
+<script>
+    const me = Api.requireRole('Admin');
+    fillRegions('uRegion');
+
+    const loaders = { analytics: loadAnalytics, users: loadUsers, orders: loadOrders };
+    initTabs(panel => run(loaders[panel]));
+
+    async function loadAnalytics() {
+        const a = await Api.get('/api/admin/analytics');
+        const stats = [
+            ['Total users', a.totalUsers], ['Farmers', a.farmers], ['Suppliers', a.suppliers], ['Officers', a.officers], ['Admins', a.admins],
+            ['Supply requests', a.totalSupplyRequests], ['Pending', a.pendingRequests], ['Approved / confirmed', a.approvedRequests], ['Rejected', a.rejectedRequests],
+            ['Quotations', a.totalQuotations], ['Orders', a.totalOrders], ['Delivered orders', a.deliveredOrders],
+            ['Total order value', fmtMoney(a.totalOrderValue)], ['Crop listings available', a.availableCropListings]
+        ];
+        $('statGrid').innerHTML = stats.map(s => '<div class="stat"><b>' + s[1] + '</b><span>' + s[0] + '</span></div>').join('');
+
+        const requests = await Api.get('/api/admin/requests');
+        const orders = await Api.get('/api/admin/orders');
+        $('charts').innerHTML = bars('Supply requests by status', requests.map(r => r.status)) +
+            bars('Deliveries by status', orders.map(o => o.deliveryStatus));
+    }
+
+    // bar width = count / biggest count
+    function bars(title, statuses) {
+        const counts = {};
+        statuses.forEach(s => counts[s] = (counts[s] || 0) + 1);
+        const max = Math.max(1, ...Object.values(counts));
+        return '<div><b>' + esc(title) + '</b>' + (Object.keys(counts).length ? Object.entries(counts).map(([s, n]) =>
+            '<div style="margin-top:12px;font-size:.875rem">' + esc(s) + ' (' + n + ')' +
+            '<div style="background:var(--green);height:8px;border-radius:4px;margin-top:4px;width:' + (n / max * 100) + '%"></div></div>').join('')
+            : '<div class="empty">No data yet.</div>') + '</div>';
+    }
+
+    async function loadUsers() {
+        const users = await Api.get('/api/admin/users');
+        $('userList').innerHTML = table(['Username', 'Email', 'Role', 'Region', 'Status', 'Joined', ''],
+            users.map(u => [esc(u.username), esc(u.email), esc(u.role), esc(u.region || '-'),
+                '<span class="badge ' + (u.isActive ? 'active' : 'inactive') + '">' + (u.isActive ? 'Active' : 'Deactivated') + '</span>', fmtDate(u.createdAt),
+                (u.role === 'Admin' && u.id === me.userId) ? '' : '<button class="btn sm ' + (u.isActive ? 'red' : '') + '" onclick="setActive(\'' + u.role + '\',' + u.id + ',' + !u.isActive + ')">' + (u.isActive ? 'Deactivate' : 'Activate') + '</button>']),
+            'No users found.');
+    }
+
+    const createUser = () => run(async () => {
+        await Api.post('/api/admin/users', {
+            username: $('uName').value.trim(), email: $('uEmail').value.trim(), password: $('uPass').value,
+            role: $('uRole').value, region: $('uRegion').value
+        });
+        ['uName', 'uEmail', 'uPass'].forEach(id => $(id).value = '');
+        await loadUsers();
+    }, 'User created.');
+
+    const setActive = (role, id, isActive) => run(async () => { await Api.patch('/api/admin/users/' + role + '/' + id + '/status', { isActive }); await loadUsers(); }, 'User updated.');
+
+    async function loadOrders() {
+        const orders = await Api.get('/api/admin/orders');
+        $('orderList').innerHTML = table(['#', 'Item', 'Qty', 'Farmer', 'Supplier', 'Total', 'Delivery', 'Confirmed'],
+            orders.map(o => [o.id, esc(o.itemName), o.quantity, esc(o.farmerName), esc(o.supplierName), fmtMoney(o.totalPrice), badge(o.deliveryStatus), fmtDate(o.confirmedAt)]),
+            'No orders yet.');
+
+        const requests = await Api.get('/api/admin/requests');
+        $('requestList').innerHTML = table(['#', 'Farmer', 'Region', 'Item', 'Qty', 'Status', 'Compliance', 'Quotes'],
+            requests.map(r => [r.id, esc(r.farmerName), esc(r.farmerRegion || '-'), esc(r.itemName), r.quantity, badge(r.status), esc(r.complianceStatus || '-'), r.quotations.length]),
+            'No supply requests yet.');
+        const quotes = requests.flatMap(r => r.quotations);
+        $('quoteList').innerHTML = table(['Request #', 'Supplier', 'Item', 'Unit price', 'Stock', 'Delivery by', 'Status'],
+            quotes.map(q => [q.supplyRequestId, esc(q.supplierName), esc(q.itemName), fmtMoney(q.unitPrice), q.stockQuantity, fmtDate(q.estimatedDeliveryDate), badge(q.status)]),
+            'No quotations yet.');
+    }
+
+    if (me) run(loadAnalytics);
+</script>
+</body>
+</html>
