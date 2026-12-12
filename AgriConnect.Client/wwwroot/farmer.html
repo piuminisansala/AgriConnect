@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AgriConnect - Farmer</title>
+    <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+<div class="topbar"><a class="logo" href="/">AgriConnect</a><span class="who" id="who"></span><button class="btn sm ghost" onclick="Api.logout()">Log out</button></div>
+<div class="container">
+    <div class="page-head">
+        <h1>Farmer dashboard</h1>
+        <p>Request supplies, confirm orders and publish your harvest.</p>
+    </div>
+    <div id="msg" class="msg"></div>
+    <div class="tabs">
+        <button class="tab active" data-panel="requests">Supply Requests</button>
+        <button class="tab" data-panel="orders">My Orders</button>
+        <button class="tab" data-panel="crops">My Crops</button>
+        <button class="tab" data-panel="market">Marketplace</button>
+        <button class="tab" data-panel="advice">District Advice</button>
+    </div>
+
+</div>
+
+</body>
+</html>
