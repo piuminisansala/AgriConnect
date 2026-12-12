@@ -28,6 +28,22 @@
             <label for="password">Password</label>
             <input id="password" type="password" placeholder="Password" autocomplete="current-password">
             <button class="btn" id="loginBtn">Log in</button>
+            <div class="switch" id="registerLink">New here? <a id="showRegister">Create an account</a></div>
+        </div>
+
+        <!-- only farmers and suppliers can register -->
+        <div id="registerForm" class="hidden">
+            <h3 id="registerTitle">Register</h3>
+            <label for="rUsername">Username</label>
+            <input id="rUsername" placeholder="Username">
+            <label for="rEmail">Email</label>
+            <input id="rEmail" type="email" placeholder="you@example.com">
+            <label for="rRegion">Region</label>
+            <select id="rRegion"></select>
+            <label for="rPassword">Password</label>
+            <input id="rPassword" type="password" placeholder="At least 8 characters">
+            <button class="btn" id="registerBtn">Register</button>
+            <div class="switch">Already registered? <a id="showLogin">Back to log in</a></div>
         </div>
 
         <div class="switch"><a href="/">Back to the marketplace</a></div>
