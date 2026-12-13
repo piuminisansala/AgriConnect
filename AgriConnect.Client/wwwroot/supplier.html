@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AgriConnect - Supplier</title>
+    <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+<div class="topbar"><a class="logo" href="/">AgriConnect</a><span class="who" id="who"></span><button class="btn sm ghost" onclick="Api.logout()">Log out</button></div>
+<div class="container">
+    <div class="page-head">
+        <h1>Supplier dashboard</h1>
+        <p>Quote for requests in your region and manage your deliveries.</p>
+    </div>
+    <div id="msg" class="msg"></div>
+    <div class="tabs">
+        <button class="tab active" data-panel="open" id="openTab">New Requests</button>
+        <button class="tab" data-panel="quotes">My Quotations</button>
+        <button class="tab" data-panel="orders">Orders &amp; Delivery</button>
+        <button class="tab" data-panel="inventory">Inventory</button>
+        <button class="tab" data-panel="market">Marketplace</button>
+    </div>
+
+    <div id="open" class="panel">
+        <div class="card"><h3>Requests from your region waiting for a quotation</h3>
+            <div id="openList"></div></div>
+        <div class="card hidden" id="quoteForm">
+            <h3>Quotation for <span id="quoteTitle"></span></h3>
+            <div class="form-grid">
+                <div><label>Unit price</label><input id="qPrice" type="number" min="0" step="0.01"></div>
+                <div><label>Item from my inventory</label><select id="qItem" onchange="fillPrice()"></select></div>
+                <div><label>Estimated delivery date</label><input id="qDate" type="date"></div>
+            </div>
+            <div class="actions">
+                <button class="btn" onclick="submitQuote()">Submit quotation</button>
+                <button class="btn ghost" onclick="$('quoteForm').classList.add('hidden')">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="quotes" class="panel hidden"><div class="card"><h3>My quotations and their status</h3>
+        <div id="quoteList"></div></div></div>
+    <div id="orders" class="panel hidden"><div class="card"><h3>Orders to deliver</h3>
+        <div id="orderList"></div></div></div>
+
+    <div id="inventory" class="panel hidden">
+        <div class="card">
+            <h3>Add inventory item</h3>
+            <div class="form-grid">
+                <div><label>Item name</label><input id="invName"></div>
+                <div><label>Quantity</label><input id="invQty" type="number" min="0"></div>
+                <div><label>Unit price</label><input id="invPrice" type="number" min="0" step="0.01"></div>
+            </div>
+            <button class="btn" onclick="addItem()">Add item</button>
+        </div>
+        <div class="card"><h3>My stock</h3>
+            <div id="invList"></div></div>
+    </div>
+
+    <div id="market" class="panel hidden"><div class="card"><h3>Crops for sale</h3><div id="marketList"></div></div></div>
+</div>
+
+<script src="/js/config.js"></script>
+<script src="/js/api.js"></script>
+<script>
+    const me = Api.requireRole('Supplier');
+    let openRequests = [], inventory = [], quoteRequestId = null;
+
+    const loaders = { open: loadOpen, quotes: loadQuotes, orders: loadOrders, inventory: loadInventory, market: loadMarket };
+    initTabs(panel => run(loaders[panel]));
+
+    async function loadOpen() {
+        openRequests = await Api.get('/api/supplier/requests/open');
+        $('openTab').textContent = 'New Requests (' + openRequests.length + ')';
+        $('openList').innerHTML = table(['Farmer', 'Item', 'Qty', 'Location', 'Needed by', ''],
+            openRequests.map(r => [esc(r.farmerName), esc(r.itemName), r.quantity, esc(r.deliveryLocation), fmtDate(r.preferredDate),
+                '<button class="btn sm" onclick="openQuote(' + r.id + ')">Quote</button>']),
+            'No requests are waiting for a quotation.');
+    }
+
+    const openQuote = (id) => run(async () => {
+        const r = openRequests.find(x => x.id === id);
+        quoteRequestId = id;
+        // only items with enough stock
+        inventory = await Api.get('/api/supplier/inventory');
+        const items = inventory.filter(i => i.quantity >= r.quantity);
+        if (!items.length) throw new Error('None of your inventory items has enough stock for this request.');
+        $('qItem').innerHTML = items.map(i => '<option value="' + i.id + '">' + esc(i.itemName) + ' (stock ' + i.quantity + ')</option>').join('');
+        fillPrice();
+        $('quoteTitle').textContent = r.itemName + ', qty ' + r.quantity;
+        $('quoteForm').classList.remove('hidden');
+    });
+
+    function fillPrice() {
+        $('qPrice').value = inventory.find(i => i.id === Number($('qItem').value)).unitPrice;
+    }
+
+    const submitQuote = () => run(async () => {
+        await Api.post('/api/supplier/quotations', {
+            supplyRequestId: quoteRequestId, unitPrice: parseFloat($('qPrice').value || 0),
+            inventoryItemId: Number($('qItem').value), estimatedDeliveryDate: $('qDate').value
+        });
+        $('quoteForm').classList.add('hidden');
+        ['qPrice', 'qDate'].forEach(id => $(id).value = '');
+        await loadOpen();
+    }, 'Quotation submitted.');
+
+    async function loadQuotes() {
+        const quotes = await Api.get('/api/supplier/quotations');
+        $('quoteList').innerHTML = table(['Item', 'Unit price', 'Stock', 'Delivery by', 'Status'],
+            quotes.map(q => [esc(q.itemName), fmtMoney(q.unitPrice), q.stockQuantity, fmtDate(q.estimatedDeliveryDate), badge(q.status)]),
+            'You have not submitted any quotations.');
+    }
+
+    async function loadOrders() {
+        const orders = await Api.get('/api/supplier/orders');
+        const next = { Confirmed: 'Dispatched', Dispatched: 'Delivered' };
+        $('orderList').innerHTML = table(['#', 'Item', 'Qty', 'Farmer', 'Total', 'Delivery', ''],
+            orders.map(o => [o.id, esc(o.itemName), o.quantity, esc(o.farmerName), fmtMoney(o.totalPrice), badge(o.deliveryStatus),
+                next[o.deliveryStatus] ? '<button class="btn sm blue" onclick="setDelivery(' + o.id + ',\'' + next[o.deliveryStatus] + '\')">Mark ' + next[o.deliveryStatus] + '</button>' : '']),
+            'No orders yet.');
+    }
+
+    const setDelivery = (id, status) => run(async () => { await Api.patch('/api/supplier/orders/' + id + '/delivery', { status }); await loadOrders(); }, 'Delivery status updated.');
+
+    async function loadInventory() {
+        inventory = await Api.get('/api/supplier/inventory');
+        $('invList').innerHTML = table(['Item', 'Quantity', 'Unit price', 'Updated', ''],
+            inventory.map(i => [esc(i.itemName), i.quantity, fmtMoney(i.unitPrice), fmtDate(i.updatedAt),
+                '<button class="btn sm amber" onclick="restock(' + i.id + ')">Update qty</button> <button class="btn sm red" onclick="removeItem(' + i.id + ')">Delete</button>']),
+            'Your inventory is empty.');
+    }
+
+    const addItem = () => run(async () => {
+        await Api.post('/api/supplier/inventory', {
+            itemName: $('invName').value.trim(), quantity: parseInt($('invQty').value || 0), unitPrice: parseFloat($('invPrice').value || 0)
+        });
+        ['invName', 'invQty', 'invPrice'].forEach(id => $(id).value = '');
+        await loadInventory();
+    }, 'Inventory item added.');
+
+    const restock = (id) => {
+        const item = inventory.find(i => i.id === id);
+        const qty = prompt('New quantity for ' + item.itemName + ':', item.quantity);
+        if (qty === null) return;
+        run(async () => { await Api.put('/api/supplier/inventory/' + id, { itemName: item.itemName, quantity: parseInt(qty || 0), unitPrice: item.unitPrice }); await loadInventory(); }, 'Inventory updated.');
+    };
+
+    const removeItem = (id) => run(async () => { await Api.del('/api/supplier/inventory/' + id); await loadInventory(); }, 'Item deleted.');
+
+    if (me) {
+        run(loadOpen);
+        // refresh every 30s, but not while the quote form is open
+        autoRefresh(loadOpen, () => !$('quoteForm').classList.contains('hidden'));
+    }
+</script>
+</body>
+</html>
