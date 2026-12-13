@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AgriConnect - Farmer</title>
+    <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+<div class="topbar"><a class="logo" href="/">AgriConnect</a><span class="who" id="who"></span><button class="btn sm ghost" onclick="Api.logout()">Log out</button></div>
+<div class="container">
+    <div class="page-head">
+        <h1>Farmer dashboard</h1>
+        <p>Request supplies, confirm orders and publish your harvest.</p>
+    </div>
+    <div id="msg" class="msg"></div>
+    <div class="tabs">
+        <button class="tab active" data-panel="requests">Supply Requests</button>
+        <button class="tab" data-panel="orders">My Orders</button>
+        <button class="tab" data-panel="crops">My Crops</button>
+        <button class="tab" data-panel="market">Marketplace</button>
+        <button class="tab" data-panel="advice">District Advice</button>
+    </div>
+
+    <div id="requests" class="panel">
+        <div class="card">
+            <h3>New supply request</h3>
+            <div class="form-grid">
+                <div><label>Item name</label><input id="reqItem" placeholder="e.g. Urea fertilizer"></div>
+                <div><label>Quantity</label><input id="reqQty" type="number" min="1"></div>
+                <div><label>Delivery location</label><input id="reqLoc"></div>
+                <div><label>Preferred date</label><input id="reqDate" type="date"></div>
+            </div>
+            <button class="btn" onclick="createRequest()">Submit request</button>
+        </div>
+        <div class="card"><h3>My supply requests and quotations</h3>
+            <div id="requestList"></div></div>
+    </div>
+
+    <div id="orders" class="panel hidden"><div class="card"><h3>My orders and delivery status</h3>
+        <div id="orderList"></div></div></div>
+
+    <div id="crops" class="panel hidden">
+        <div class="card">
+            <h3>Publish a crop listing</h3>
+            <div class="form-grid">
+                <div><label>Crop</label><input id="cropName"></div>
+                <div><label>Quantity (kg)</label><input id="cropQty" type="number" min="1"></div>
+                <div><label>Price per kg</label><input id="cropPrice" type="number" min="0" step="0.01"></div>
+                <div><label>Location</label><input id="cropLoc"></div>
+                <div><label>Contact phone</label><input id="cropPhone" type="tel"></div>
+            </div>
+            <label>Description</label><input id="cropDesc">
+            <label>Photo (optional, JPG or PNG, max 2 MB)</label><input id="cropImage" type="file" accept=".jpg,.jpeg,.png,.webp">
+            <button class="btn" onclick="createCrop()">Publish</button>
+        </div>
+        <div class="card"><h3>My crop listings</h3>
+            <div id="cropList"></div></div>
+        <!-- used by the Change photo buttons -->
+        <input id="photoPicker" type="file" accept=".jpg,.jpeg,.png,.webp" class="hidden" onchange="uploadPhoto()">
+    </div>
+
+    <div id="advice" class="panel hidden">
+        <div id="adviceList"></div></div>
+
+    <div id="market" class="panel hidden"><div class="card"><h3>Crops for sale</h3><div id="marketList"></div></div></div>
+</div>
+
+<script src="/js/config.js"></script>
+<script src="/js/api.js"></script>
+<script>
+    const me = Api.requireRole('Farmer');
+    let requests = [];
+
+    const loaders = { requests: loadRequests, orders: loadOrders, crops: loadCrops, market: loadMarket, advice: loadAdvice };
+    initTabs(panel => run(loaders[panel]));
+
+    async function loadRequests() {
+        requests = await Api.get('/api/farmer/requests');
+        $('requestList').innerHTML = requests.length ? requests.map(r => {
+            const quotes = r.quotations.length ? r.quotations.map(q =>
+                '<div class="sub"><span><b>' + esc(q.supplierName) + '</b>: ' + esc(q.itemName) + ', ' + fmtMoney(q.unitPrice) + ' per unit, stock ' + q.stockQuantity +
+                ', delivery by ' + fmtDate(q.estimatedDeliveryDate) + '</span><span class="row-actions">' + badge(q.status) +
+                (r.status === 'Approved' && q.status === 'Approved' ? '<button class="btn sm" onclick="confirmOrder(' + r.id + ',' + q.id + ')">Select &amp; confirm</button>' : '') +
+                '</span></div>').join('') : '<div class="sub empty">No quotations yet.</div>';
+            const officer = [r.complianceStatus, r.officerRemarks].filter(Boolean).join('. ');
+            return '<div class="item"><div class="item-head"><b>' + esc(r.itemName) + '</b><span class="qty">Qty ' + r.quantity + '</span>' + badge(r.status) + '</div>' +
+                '<div class="meta">Deliver to ' + esc(r.deliveryLocation) + ', preferred date ' + fmtDate(r.preferredDate) + '</div>' +
+                (officer ? '<div class="meta">Officer: ' + esc(officer) + '</div>' : '') + quotes + '</div>';
+        }).join('') : '<div class="empty">You have not submitted any requests yet.</div>';
+    }
+
+    async function loadOrders() {
+        const orders = await Api.get('/api/farmer/orders');
+        $('orderList').innerHTML = table(['#', 'Item', 'Qty', 'Supplier', 'Total', 'Delivery', 'Confirmed'],
+            orders.map(o => [o.id, esc(o.itemName), o.quantity, esc(o.supplierName), fmtMoney(o.totalPrice), badge(o.deliveryStatus), fmtDate(o.confirmedAt)]),
+            'No confirmed orders yet.');
+    }
+
+    async function loadCrops() {
+        const crops = await Api.get('/api/farmer/crops');
+        $('cropList').innerHTML = table(['Photo', 'Crop', 'Qty (kg)', 'Price/kg', 'Location', 'Status', ''],
+            crops.map(c => [cropImage(c, 'thumb'),
+                esc(c.cropName), c.quantityKg, fmtMoney(c.pricePerKg), esc(c.location), badge(c.status),
+                '<button class="btn sm ghost" onclick="changePhoto(' + c.id + ')">Change photo</button> ' +
+                (c.status === 'Available' ? '<button class="btn sm blue" onclick="markSold(' + c.id + ')">Mark sold</button> ' : '') +
+                '<button class="btn sm red" onclick="deleteCrop(' + c.id + ')">Delete</button>']),
+            'No crop listings yet.');
+    }
+
+    const createRequest = () => run(async () => {
+        await Api.post('/api/farmer/requests', {
+            itemName: $('reqItem').value.trim(), quantity: parseInt($('reqQty').value || 0),
+            deliveryLocation: $('reqLoc').value.trim(), preferredDate: $('reqDate').value
+        });
+        ['reqItem', 'reqQty', 'reqLoc', 'reqDate'].forEach(id => $(id).value = '');
+        await loadRequests();
+    }, 'Supply request submitted. Suppliers can now quote it.');
+
+    const confirmOrder = (requestId, quotationId) => run(async () => {
+        await Api.post('/api/farmer/requests/' + requestId + '/confirm', { quotationId });
+        await loadRequests();
+    }, 'Order confirmed.');
+
+    const createCrop = () => run(async () => {
+        const crop = await Api.post('/api/farmer/crops', {
+            cropName: $('cropName').value.trim(), quantityKg: parseInt($('cropQty').value || 0),
+            pricePerKg: parseFloat($('cropPrice').value || 0), location: $('cropLoc').value.trim(), contactPhone: $('cropPhone').value.trim(), description: $('cropDesc').value.trim()
+        });
+        // upload after creating because we need the new id
+        const photo = $('cropImage').files[0];
+        if (photo) await Api.upload('/api/farmer/crops/' + crop.id + '/image', photo);
+        ['cropName', 'cropQty', 'cropPrice', 'cropLoc', 'cropPhone', 'cropDesc', 'cropImage'].forEach(id => $(id).value = '');
+        await loadCrops();
+    }, 'Crop listing published.');
+
+    let photoCropId = null;
+    function changePhoto(id) {
+        photoCropId = id;
+        $('photoPicker').click();
+    }
+
+    const uploadPhoto = () => run(async () => {
+        const photo = $('photoPicker').files[0];
+        $('photoPicker').value = '';
+        if (!photo) return;
+        await Api.upload('/api/farmer/crops/' + photoCropId + '/image', photo);
+        await loadCrops();
+    }, 'Photo updated.');
+
+    const markSold = (id) => run(async () => { await Api.patch('/api/farmer/crops/' + id + '/sold'); await loadCrops(); }, 'Marked as sold.');
+    const deleteCrop = (id) => run(async () => { await Api.del('/api/farmer/crops/' + id); await loadCrops(); }, 'Listing deleted.');
+
+    if (me) run(loadRequests);
+</script>
+</body>
+</html>
