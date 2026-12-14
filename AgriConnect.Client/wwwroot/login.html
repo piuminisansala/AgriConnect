@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AgriConnect - Login</title>
+    <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+<div class="login-wrap">
+    <div class="login-card">
+        <div class="brand">
+            <h1>AgriConnect</h1>
+            <p>Farmers, suppliers and officers in one place</p>
+        </div>
+
+        <div class="roles" id="roles">
+            <button type="button" class="role-tab active" data-role="Farmer">Farmer</button>
+            <button type="button" class="role-tab" data-role="Supplier">Supplier</button>
+            <button type="button" class="role-tab" data-role="Officer">Officer</button>
+            <button type="button" class="role-tab" data-role="Admin">Admin</button>
+        </div>
+
+        <div id="loginForm">
+            <h3 id="loginTitle">Farmer login</h3>
+            <label for="email">Email</label>
+            <input id="email" type="email" placeholder="you@example.com" autocomplete="username">
+            <label for="password">Password</label>
+            <input id="password" type="password" placeholder="Password" autocomplete="current-password">
+            <button class="btn" id="loginBtn">Log in</button>
+            <div class="switch" id="registerLink">New here? <a id="showRegister">Create an account</a></div>
+        </div>
+
+        <!-- only farmers and suppliers can register -->
+        <div id="registerForm" class="hidden">
+            <h3 id="registerTitle">Register</h3>
+            <label for="rUsername">Username</label>
+            <input id="rUsername" placeholder="Username">
+            <label for="rEmail">Email</label>
+            <input id="rEmail" type="email" placeholder="you@example.com">
+            <label for="rRegion">Region</label>
+            <select id="rRegion"></select>
+            <label for="rPassword">Password</label>
+            <input id="rPassword" type="password" placeholder="At least 8 characters">
+            <button class="btn" id="registerBtn">Register</button>
+            <div class="switch">Already registered? <a id="showLogin">Back to log in</a></div>
+        </div>
+
+        <div class="switch"><a href="/">Back to the marketplace</a></div>
+
+        <div id="msg" class="msg"></div>
+
+        <div class="demo">
+            <b>Demo accounts</b>
+            Password <code>Pass@123</code>
+            <div class="demo-list">
+                <span>farmer@agriconnect.lk</span><span>supplier@agriconnect.lk</span>
+                <span>officer@agriconnect.lk</span><span>admin@agriconnect.lk</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/js/config.js"></script>
+<script src="/js/api.js"></script>
+<script>
+    fillRegions('rRegion');
+    let selectedRole = 'Farmer';
+
+    // already logged in
+    (function () {
+        const user = Api.user;
+        if (Api.token && user && Api.dashboards[user.role])
+            window.location.href = Api.dashboards[user.role];
+    })();
+
+    function selectRole(role) {
+        selectedRole = role;
+        document.querySelectorAll('.role-tab').forEach(t => t.classList.toggle('active', t.dataset.role === role));
+        $('loginTitle').textContent = role + ' login';
+        $('registerTitle').textContent = 'Register as ' + role;
+        // officers and admins are created by the admin
+        $('registerLink').classList.toggle('hidden', role === 'Officer' || role === 'Admin');
+        showLoginForm();
+    }
+
+    function showLoginForm() { $('loginForm').classList.remove('hidden'); $('registerForm').classList.add('hidden'); $('msg').className = 'msg'; }
+    function showRegisterForm() { $('loginForm').classList.add('hidden'); $('registerForm').classList.remove('hidden'); $('msg').className = 'msg'; }
+
+    async function submitAuth(url, body) {
+        try {
+            const auth = await Api.request('POST', url, body, selectedRole);
+            Api.saveSession(auth);
+            window.location.href = Api.dashboards[auth.role];
+        } catch (e) {
+            showMsg(e.message, false);
+        }
+    }
+
+    document.querySelectorAll('.role-tab').forEach(t => t.addEventListener('click', () => selectRole(t.dataset.role)));
+    $('showRegister').addEventListener('click', showRegisterForm);
+    $('showLogin').addEventListener('click', showLoginForm);
+
+    $('loginBtn').addEventListener('click', () => {
+        const email = $('email').value.trim();
+        const password = $('password').value;
+        if (!email || !password) return showMsg('Please enter your email and password.', false);
+        submitAuth('/api/auth/login', { email, password });
+    });
+
+    $('registerBtn').addEventListener('click', () => {
+        const username = $('rUsername').value.trim();
+        const email = $('rEmail').value.trim();
+        const password = $('rPassword').value;
+        if (!username || !email || password.length < 8) return showMsg('Fill in all fields (password at least 8 characters).', false);
+        submitAuth('/api/auth/register', { username, email, password, region: $('rRegion').value });
+    });
+
+    [$('email'), $('password')].forEach(el => el.addEventListener('keydown', e => { if (e.key === 'Enter') $('loginBtn').click(); }));
+</script>
+</body>
+</html>

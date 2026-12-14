@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AgriConnect - Agriculture Officer</title>
+    <link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+<div class="topbar"><a class="logo" href="/">AgriConnect</a><span class="who" id="who"></span><button class="btn sm ghost" onclick="Api.logout()">Log out</button></div>
+<div class="container">
+    <div class="page-head">
+        <h1>Agriculture officer dashboard</h1>
+        <p>Review requests from your region and share advice with farmers.</p>
+    </div>
+    <div id="msg" class="msg"></div>
+    <div class="grid" style="margin-bottom:28px">
+        <div class="stat"><b id="sPending">0</b><span>Waiting for verification</span></div>
+        <div class="stat"><b id="sReviewed">0</b><span>Reviewed by me</span></div>
+        <div class="stat"><b id="sAll">0</b><span>All requests in my region</span></div>
+    </div>
+
+    <div class="tabs">
+        <button class="tab active" data-panel="pending">Pending Verification</button>
+        <button class="tab" data-panel="reviewed">My Reviews</button>
+        <button class="tab" data-panel="all">Compliance Monitor</button>
+        <button class="tab" data-panel="advice">District Advice</button>
+    </div>
+
+    <div id="pending" class="panel">
+        <div id="pendingList"></div></div>
+    <div id="reviewed" class="panel hidden"><div class="card"><h3>Requests I reviewed</h3>
+        <div id="reviewedList"></div></div></div>
+    <div id="advice" class="panel hidden">
+        <div class="card">
+            <h3>Publish advice for farmers in my region</h3>
+            <label>Title</label><input id="advTitle" maxlength="100">
+            <label>Advice</label><textarea id="advContent" rows="3" maxlength="1000"></textarea>
+            <button class="btn" onclick="publishAdvice()">Publish</button>
+        </div>
+        <div id="adviceList"></div>
+    </div>
+    <div id="all" class="panel hidden"><div class="card"><h3>All supply requests in my region</h3>
+        <div id="allList"></div></div></div>
+</div>
+
+<script src="/js/config.js"></script>
+<script src="/js/api.js"></script>
+<script>
+    const me = Api.requireRole('Officer');
+
+    const loaders = { pending: loadPending, reviewed: loadReviewed, all: loadAll, advice: loadAdvice };
+
+    const publishAdvice = () => run(async () => {
+        await Api.post('/api/recommendations', { title: $('advTitle').value.trim(), content: $('advContent').value.trim() });
+        $('advTitle').value = ''; $('advContent').value = '';
+        await loadAdvice();
+    }, 'Advice published.');
+    initTabs(panel => run(loaders[panel]));
+
+function quoteLines(r) {
+    const quotations = r.quotations || [];
+
+    if (!quotations.length) return '<div class="sub empty">No quotations yet. A request cannot be approved without one.</div>';
+
+    return quotations.map(q => '<label class="sub">' +
+        (r.status === 'Pending' ? '<input type="checkbox" class="aq' + r.id + '" value="' + q.id + '" checked>' : '') +
+        '<span><b>' + esc(q.supplierName) + '</b>: ' + esc(q.itemName) + ', ' + fmtMoney(q.unitPrice) + ' per unit (total ' +
+        fmtMoney(q.unitPrice * r.quantity) + '), stock ' + q.stockQuantity + ', delivery by ' + fmtDate(q.estimatedDeliveryDate) + '</span></label>').join('');
+}
+    async function loadPending() {
+        const list = await Api.get('/api/officer/requests/pending');
+        $('sPending').textContent = list.length;
+        $('pendingList').innerHTML = list.length ? list.map(r =>
+            '<div class="card"><div class="item-head"><b>' + esc(r.itemName) + '</b><span class="qty">Qty ' + r.quantity + '</span>' + badge(r.status) + '</div>' +
+            '<div class="meta">Farmer ' + esc(r.farmerName) + ', deliver to ' + esc(r.deliveryLocation) + ', needed by ' + fmtDate(r.preferredDate) + '</div>' +
+            quoteLines(r) +
+            '<div class="form-grid"><div><label>Compliance</label><select id="comp' + r.id + '"><option value="">Select...</option><option>Compliant</option><option>Non-compliant</option></select></div>' +
+'<div><label>Reason for decision</label><input id="remarks' + r.id + '" maxlength="1000" placeholder="Suitability, compliance notes"></div>' +            '</div>' +
+            '<div class="actions"><button class="btn sm" onclick="verify(' + r.id + ',\'Approved\')">Approve</button>' +
+            '<button class="btn sm red" onclick="verify(' + r.id + ',\'Rejected\')">Reject</button></div></div>'
+        ).join('') : '<div class="card empty">No requests are waiting for verification.</div>';
+    }
+
+    const verify = (id, status) => run(async () => {
+        const complianceStatus = $('comp' + id).value;
+        if (!complianceStatus) throw new Error('Please select the compliance result.');
+        if (status === 'Approved' && complianceStatus !== 'Compliant') throw new Error('A non-compliant request cannot be approved.');
+const remarks = $('remarks' + id).value.trim();
+if (!remarks) throw new Error('Please enter the reason for your decision.');
+        const approvedQuotationIds = [...document.querySelectorAll('.aq' + id + ':checked')].map(c => Number(c.value));
+        if (status === 'Approved' && !approvedQuotationIds.length) throw new Error('Tick at least one quotation to approve.');
+        await Api.post('/api/officer/requests/' + id + '/verify', {
+            status, complianceStatus, remarks, approvedQuotationIds
+        });        
+        await loadPending();
+        await loadCounts();
+    }, 'Request ' + status.toLowerCase() + '.');
+
+    function requestTable(list) {
+        return table(['Farmer', 'Item', 'Qty', 'Location', 'Quotes', 'Status', 'Compliance', 'Reason'],
+            list.map(r => [esc(r.farmerName), esc(r.itemName), r.quantity, esc(r.deliveryLocation), (r.quotations || []).length, badge(r.status), esc(r.complianceStatus || '-'), esc(r.officerRemarks || '-')]),
+            'No requests to show.');
+    }
+
+    async function loadReviewed() { $('reviewedList').innerHTML = requestTable(await Api.get('/api/officer/requests/reviewed')); }
+    async function loadAll() { $('allList').innerHTML = requestTable(await Api.get('/api/officer/requests')); }
+
+    async function loadCounts() {
+        $('sReviewed').textContent = (await Api.get('/api/officer/requests/reviewed')).length;
+        $('sAll').textContent = (await Api.get('/api/officer/requests')).length;
+    }
+
+    if (me) {
+        run(async () => { await loadPending(); await loadCounts(); });
+        // refresh every 30s, but not while typing
+        autoRefresh(async () => { await loadPending(); await loadCounts(); }, () =>
+            [...$('pendingList').querySelectorAll('input:not([type=checkbox]), select')].some(e => e.value) ||
+            $('pendingList').contains(document.activeElement));
+    }
+</script>
+</body>
+</html>
+
